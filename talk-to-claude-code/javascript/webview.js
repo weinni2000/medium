@@ -44,7 +44,7 @@
     if (message.action === 'state') {
       state = message
       drawSpeaker()
-    } else if (message.action === 'play') play(message.audio)
+    } else if (message.action === 'play') play(message.audio, message.title)
     else if (message.action === 'stop') stop()
   }, true)
 
@@ -61,9 +61,10 @@
     wanted++
     playing?.stop()
     playing = undefined
+    showTask('')
   }
 
-  async function play(base64) {
+  async function play(base64, title) {
     stop()
     const mine = wanted
     unlock()
@@ -73,7 +74,12 @@
     playing = audio.createBufferSource()
     playing.buffer = buffer
     playing.connect(audio.destination)
+    playing.onended = () => {
+      // Leave the name a moment longer, to look it up after the last word
+      setTimeout(() => { if (mine === wanted) showTask('') }, 5000)
+    }
     playing.start()
+    showTask(title)
   }
 
   // --------------------------------------------------------- send by voice
@@ -119,7 +125,7 @@
   }
 
   // -------------------------------------------------------- speaker button
-  let speaker, menu
+  let speaker, menu, task, taskTitle = ''
   const style = (element, css) => (Object.assign(element.style, css), element)
 
   function drawSpeaker() {
@@ -129,6 +135,15 @@
     speaker.setAttribute('aria-pressed', String(state.on))
     speaker.querySelector('[data-waves]').style.display = state.on ? '' : 'none'
     speaker.querySelector('[data-cross]').style.display = state.on ? 'none' : ''
+  }
+
+  // The name of the task that is being read, to the left of the speaker
+  function showTask(title) {
+    taskTitle = title || ''
+    if (!task) return
+    task.textContent = taskTitle
+    task.title = taskTitle && `Reading the answer from: ${taskTitle}`
+    task.style.display = taskTitle ? '' : 'none'
   }
 
   function svg(tag, attributes, ...children) {
@@ -157,8 +172,15 @@
       event.stopPropagation()
       menu ? closeMenu() : openMenu()
     })
-    document.body.append(speaker)
+    task = style(document.createElement('div'), {
+      position: 'fixed', zIndex: 1000, height: '28px', lineHeight: '28px', padding: '0 10px',
+      boxSizing: 'border-box', borderRadius: '6px', fontSize: '12px', color: '#fff', background: '#C6613F',
+      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+    })
+    task.setAttribute('role', 'status')
+    document.body.append(task, speaker)
     drawSpeaker()
+    showTask(taskTitle)
     tell('hello')
   }
 
@@ -166,9 +188,14 @@
     if (!speaker && field) createSpeaker()
     if (!speaker) return
     speaker.style.display = field ? '' : 'none'
+    task.style.display = field && taskTitle ? '' : 'none'
     if (!field) return closeMenu()
     const box = (field.closest('form, fieldset') ?? field).getBoundingClientRect()
     style(speaker, { left: `${box.right - 28}px`, top: `${Math.max(0, box.top - 36)}px` })
+    style(task, {
+      right: `${window.innerWidth - box.right + 32}px`, top: speaker.style.top,
+      maxWidth: `${Math.max(60, Math.min(320, box.width - 40))}px`,
+    })
   }
 
   function closeMenu() {

@@ -78,10 +78,16 @@
     fs.renameSync(path.join(DIR, newest), taken) // fails if another window was faster
     const audio = fs.readFileSync(taken).toString('base64')
     fs.unlinkSync(taken)
+    let title = ''
+    const titleFile = path.join(DIR, `title-${path.parse(newest).name.replace('speech-', '')}`)
+    if (fs.existsSync(titleFile)) {
+      title = fs.readFileSync(titleFile, 'utf8')
+      fs.unlinkSync(titleFile)
+    }
     for (const name of files.slice(0, -1)) fs.unlinkSync(path.join(DIR, name))
     if (age > 60_000 || !(fs.existsSync(ON) || newest.includes('sample'))) return
     const webview = [...pages].find(([, view]) => view.visible)?.[0] ?? pages.keys().next().value
-    send(webview, { action: 'play', audio })
+    send(webview, { action: 'play', audio, title })
   }
 
   // ------------------------------------------- get to know Claude's pages

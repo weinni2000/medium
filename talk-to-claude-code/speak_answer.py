@@ -89,7 +89,25 @@ def speak(text, lang, tmp):
         "-i", source, "-f", tmp / "a.wav"])
 
 
-def publish(audio, name):
+def task_title(transcript):
+    """The task's name as the session list shows it; a name given by hand wins."""
+    titles = {}
+    try:
+        with open(transcript, encoding="utf-8", errors="replace") as lines:
+            for line in lines:
+                if '-title"' in line:
+                    entry = json.loads(line)
+                    titles[entry.get("type")] = entry.get("customTitle") or entry.get("aiTitle")
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return " ".join((titles.get("custom-title") or titles.get("ai-title") or "").split())[:200]
+
+
+def publish(audio, name, title=""):
+    for old in DIR.glob("title-*"):
+        old.unlink(missing_ok=True)
+    if title:
+        (DIR / f"title-{name}").write_text(title, encoding="utf-8")
     part = DIR / f"part-{name}"
     try:
         shutil.copyfile(audio, part)
@@ -152,7 +170,7 @@ def main():
         (Path(tmp) / "text").write_text(text)
         audio = speak(text, lang, Path(tmp))
         if not outdated():
-            publish(audio, job)
+            publish(audio, job, task_title(data.get("transcript_path")))
 
 
 if __name__ == "__main__":

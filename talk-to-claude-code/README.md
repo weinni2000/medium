@@ -90,6 +90,9 @@ Anthropic and isn't included here. Windows dictation works without this patch.
 4. Exit `ClaudeTalk.ahk` if it runs, then reload the VS Code window.
 5. Click the speaker above the input field to turn speech on.
 
+While an answer is read, the name of its task is shown next to the speaker, so you
+know which one is talking when several run.
+
 `javascript/install.py --undo` removes it again. Tested with extension version
 2.1.358 in VS Code 1.151 running in a browser, with a simulated microphone.
 

@@ -41,14 +41,22 @@
 
   function receive(view, webview, message) {
     if (message.action === 'hello') {
+      putBack(webview)
       pages.set(webview, view)
       send(webview, state())
-    } else if (message.action === 'stop') sendAll({ action: 'stop' })
+      next()
+    } else if (message.action === 'stop') clear()
+    else if (message.action === 'skip') skip(message.id)
+    else if (message.action === 'ended' && message.id === current?.id) {
+      const last = current.title
+      current = undefined
+      next(last)
+    }
     else if (message.action === 'sample') sample(message.language)
     else if (message.action === 'toggle') {
       if (fs.existsSync(ON)) {
         fs.unlinkSync(ON)
-        sendAll({ action: 'stop' })
+        clear()
       } else fs.writeFileSync(ON, '')
       sendAll(state())
     } else if (message.action === 'choose' && message.name in DEFAULTS && /^[\w-]+$/.test(message.value)) {
@@ -59,7 +67,45 @@
     }
   }
 
-  // ------------------------------------------------- pass the speech on
+  // --------------------------------------------- one answer after the other
+  // The queue is kept here and not in a page, so that every page shows the same
+  // list and only one of them speaks.
+  const queue = [] // waiting answers: { id, title, audio }
+  let current // the one being read, with the webview that plays it
+
+  function next(last) {
+    if (!current && queue.length && pages.size) {
+      const webview = [...pages].find(([, view]) => view.visible)?.[0] ?? pages.keys().next().value
+      current = { ...queue.shift(), webview }
+      send(webview, { action: 'play', id: current.id, audio: current.audio })
+    }
+    const items = [current, ...queue].filter(Boolean).map(({ id, title }) => ({ id, title }))
+    sendAll({ action: 'queue', items, last })
+  }
+
+  function skip(id) {
+    const waiting = queue.findIndex(item => item.id === id)
+    if (waiting >= 0) queue.splice(waiting, 1)
+    if (current?.id === id) {
+      send(current.webview, { action: 'stop' })
+      current = undefined
+    }
+    next()
+  }
+
+  function clear() {
+    queue.length = 0
+    skip(current?.id)
+  }
+
+  // Its page was closed or loaded again: read the answer once more elsewhere
+  function putBack(webview) {
+    if (current?.webview !== webview) return
+    queue.unshift(current)
+    current = undefined
+  }
+
+  // ------------------------------------------------- pick up new speech
   let lastState = ''
   function poll() {
     if (!pages.size) return
@@ -69,25 +115,28 @@
       sendAll(JSON.parse(now))
     }
     const files = fs.readdirSync(DIR).filter(name => name.startsWith('speech-')).sort()
-    const newest = files.at(-1)
-    if (!newest) return
+    for (const name of files) pickUp(name)
+  }
+
+  function pickUp(name) {
     // The window in front goes first, so that only one of several windows speaks
-    const age = Date.now() - fs.statSync(path.join(DIR, newest)).mtimeMs
+    const age = Date.now() - fs.statSync(path.join(DIR, name)).mtimeMs
     if (!vscode.window.state.focused && age < 1500) return
     const taken = path.join(DIR, `taken-${process.pid}`)
-    fs.renameSync(path.join(DIR, newest), taken) // fails if another window was faster
+    fs.renameSync(path.join(DIR, name), taken) // fails if another window was faster
     const audio = fs.readFileSync(taken).toString('base64')
     fs.unlinkSync(taken)
-    let title = ''
-    const titleFile = path.join(DIR, `title-${path.parse(newest).name.replace('speech-', '')}`)
+    const id = path.parse(name).name.replace('speech-', '')
+    const isSample = id.endsWith('-sample')
+    let title = isSample ? 'Voice sample' : ''
+    const titleFile = path.join(DIR, `title-${id}`)
     if (fs.existsSync(titleFile)) {
       title = fs.readFileSync(titleFile, 'utf8')
       fs.unlinkSync(titleFile)
     }
-    for (const name of files.slice(0, -1)) fs.unlinkSync(path.join(DIR, name))
-    if (age > 60_000 || !(fs.existsSync(ON) || newest.includes('sample'))) return
-    const webview = [...pages].find(([, view]) => view.visible)?.[0] ?? pages.keys().next().value
-    send(webview, { action: 'play', audio, title })
+    if (age > 60_000 || !(fs.existsSync(ON) || isSample)) return
+    queue[isSample ? 'unshift' : 'push']({ id, title: title || 'Unnamed task', audio })
+    next()
   }
 
   // ------------------------------------------- get to know Claude's pages
@@ -96,7 +145,11 @@
     const { webview } = view
     const isOurs = message => message?.type === 'claude_talk'
     webview.onDidReceiveMessage(message => { if (isOurs(message)) receive(view, webview, message) })
-    view.onDidDispose(() => pages.delete(webview))
+    view.onDidDispose(() => {
+      pages.delete(webview)
+      putBack(webview)
+      next()
+    })
     const listen = (handler, self, disposables) =>
       webview.onDidReceiveMessage(message => { if (!isOurs(message)) handler.call(self, message) },
         undefined, disposables)

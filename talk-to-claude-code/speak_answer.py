@@ -42,8 +42,11 @@ MAX_CHARS = 12000
 # Where the speech goes: ~/.claude/claude-talk with the JavaScript version,
 # otherwise the Windows folder that ClaudeTalk.ahk creates
 JS_DIR = Path.home() / ".claude/claude-talk"
-DIR = Path(os.environ.get("CLAUDE_TALK_DIR") or (JS_DIR if JS_DIR.exists() else next(
-    glob.iglob("/mnt/c/Users/*/AppData/Local/ClaudeTalk"), "/nonexistent")))
+WINDOWS_DIR = Path(next(glob.iglob("/mnt/c/Users/*/AppData/Local/ClaudeTalk"), "/nonexistent"))
+DIR = Path(os.environ.get("CLAUDE_TALK_DIR") or (JS_DIR if JS_DIR.exists() else WINDOWS_DIR))
+# The JavaScript version reads all answers one after the other. ClaudeTalk.ahk
+# only plays the newest one.
+QUEUES = DIR != WINDOWS_DIR
 BIN = Path.home() / ".local/bin"
 ON, LATEST, LOG = DIR / "on", DIR / "latest", DIR / "log.txt"
 INI = DIR / "voice.ini"
@@ -104,9 +107,7 @@ def task_title(transcript):
 
 
 def publish(audio, name, title=""):
-    for old in DIR.glob("title-*"):
-        old.unlink(missing_ok=True)
-    if title:
+    if title and QUEUES:
         (DIR / f"title-{name}").write_text(title, encoding="utf-8")
     part = DIR / f"part-{name}"
     try:
@@ -147,7 +148,7 @@ def main():
     LATEST.write_text(job)
 
     def outdated():
-        return not ON.exists() or LATEST.read_text() != job
+        return not ON.exists() or not QUEUES and LATEST.read_text() != job
 
     with tempfile.TemporaryDirectory() as tmp:
         out = subprocess.run(

@@ -1,6 +1,6 @@
 // Claude Talk, page part. install.py puts this in front of the extension's
 // webview/index.js. It sends by voice, turns the microphone back on, shows the
-// speaker button with its menu, and plays the speech that host.js passes on.
+// speaker button with its menu and the waiting answers, and plays the speech that host.js passes on.
 (() => {
   // ---------------------------------------------------------------- settings
   // Dictation rarely gets "Claude" right, so similar words count too.
@@ -44,7 +44,8 @@
     if (message.action === 'state') {
       state = message
       drawSpeaker()
-    } else if (message.action === 'play') play(message.audio, message.title)
+    } else if (message.action === 'play') play(message.id, message.audio)
+    else if (message.action === 'queue') showQueue(message.items, message.last)
     else if (message.action === 'stop') stop()
   }, true)
 
@@ -61,25 +62,25 @@
     wanted++
     playing?.stop()
     playing = undefined
-    showTask('')
   }
 
-  async function play(base64, title) {
+  async function play(id, base64) {
     stop()
     const mine = wanted
-    unlock()
-    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
-    const buffer = await audio.decodeAudioData(bytes.buffer)
-    if (mine !== wanted) return
-    playing = audio.createBufferSource()
-    playing.buffer = buffer
-    playing.connect(audio.destination)
-    playing.onended = () => {
-      // Leave the name a moment longer, to look it up after the last word
-      setTimeout(() => { if (mine === wanted) showTask('') }, 5000)
+    const ended = () => { if (mine === wanted) tell('ended', { id }) }
+    try {
+      unlock()
+      const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+      const buffer = await audio.decodeAudioData(bytes.buffer)
+      if (mine !== wanted) return
+      playing = audio.createBufferSource()
+      playing.buffer = buffer
+      playing.connect(audio.destination)
+      playing.onended = () => setTimeout(ended, 400) // a short pause between answers
+      playing.start()
+    } catch {
+      ended() // not playable: go on with the next one
     }
-    playing.start()
-    showTask(title)
   }
 
   // --------------------------------------------------------- send by voice
@@ -125,7 +126,7 @@
   }
 
   // -------------------------------------------------------- speaker button
-  let speaker, menu, task, taskTitle = ''
+  let speaker, menu, list, lastTimer
   const style = (element, css) => (Object.assign(element.style, css), element)
 
   function drawSpeaker() {
@@ -137,13 +138,47 @@
     speaker.querySelector('[data-cross]').style.display = state.on ? 'none' : ''
   }
 
-  // The name of the task that is being read, to the left of the speaker
-  function showTask(title) {
-    taskTitle = title || ''
-    if (!task) return
-    task.textContent = taskTitle
-    task.title = taskTitle && `Reading the answer from: ${taskTitle}`
-    task.style.display = taskTitle ? '' : 'none'
+  // The answers above the input field: the lowest one is being read, the others
+  // wait above it. Each has a button to skip it.
+  function showQueue(items, last) {
+    if (!list) return
+    clearTimeout(lastTimer)
+    const rows = items.slice(0, 6).map(({ id, title }, index) => row(title, index === 0, id))
+    if (items.length > 6) rows.push(row(`${items.length - 6} more`, false))
+    if (!items.length && last) {
+      // Leave the name a moment longer, to look it up after the last word
+      rows.push(row(last, true))
+      lastTimer = setTimeout(() => showQueue([]), 5000)
+    }
+    list.replaceChildren(...rows.reverse())
+  }
+
+  function row(title, isRead, id) {
+    const element = style(document.createElement('div'), {
+      display: 'flex', alignItems: 'center', maxWidth: '100%', height: '28px', boxSizing: 'border-box',
+      padding: '0 4px 0 10px', borderRadius: '6px', fontSize: '12px', color: '#fff',
+      background: isRead ? '#C6613F' : '#6B6B6B',
+    })
+    const name = style(document.createElement('span'), {
+      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingRight: '6px',
+    })
+    name.textContent = title
+    element.title = isRead ? `Reading the answer from: ${title}` : `Waiting: ${title}`
+    element.append(name)
+    if (id === undefined) return element
+    const skip = style(document.createElement('button'), {
+      flex: 'none', width: '20px', height: '20px', padding: '3px', border: '0', borderRadius: '4px',
+      color: 'inherit', background: '#0003', cursor: 'pointer',
+    })
+    skip.type = 'button'
+    skip.title = 'Skip this answer'
+    skip.setAttribute('aria-label', `Skip the answer from ${title}`)
+    skip.append(svg('svg', { viewBox: '0 0 14 14', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8 },
+      svg('path', { d: 'M3 3l8 8M11 3l-8 8' })))
+    skip.addEventListener('mousedown', event => event.preventDefault())
+    skip.addEventListener('click', () => tell('skip', { id }))
+    element.append(skip)
+    return element
   }
 
   function svg(tag, attributes, ...children) {
@@ -172,15 +207,12 @@
       event.stopPropagation()
       menu ? closeMenu() : openMenu()
     })
-    task = style(document.createElement('div'), {
-      position: 'fixed', zIndex: 1000, height: '28px', lineHeight: '28px', padding: '0 10px',
-      boxSizing: 'border-box', borderRadius: '6px', fontSize: '12px', color: '#fff', background: '#C6613F',
-      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+    list = style(document.createElement('div'), {
+      position: 'fixed', zIndex: 1000, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px',
     })
-    task.setAttribute('role', 'status')
-    document.body.append(task, speaker)
+    list.setAttribute('role', 'status')
+    document.body.append(list, speaker)
     drawSpeaker()
-    showTask(taskTitle)
     tell('hello')
   }
 
@@ -188,12 +220,13 @@
     if (!speaker && field) createSpeaker()
     if (!speaker) return
     speaker.style.display = field ? '' : 'none'
-    task.style.display = field && taskTitle ? '' : 'none'
+    list.style.display = field ? 'flex' : 'none'
     if (!field) return closeMenu()
     const box = (field.closest('form, fieldset') ?? field).getBoundingClientRect()
     style(speaker, { left: `${box.right - 28}px`, top: `${Math.max(0, box.top - 36)}px` })
-    style(task, {
-      right: `${window.innerWidth - box.right + 32}px`, top: speaker.style.top,
+    style(list, {
+      right: `${window.innerWidth - box.right + 32}px`,
+      bottom: `${window.innerHeight - Math.max(0, box.top - 36) - 28}px`,
       maxWidth: `${Math.max(60, Math.min(320, box.width - 40))}px`,
     })
   }
@@ -232,7 +265,7 @@
       }
     }
     const engine = state.settings.engine ?? 'edge'
-    line('Stop speaking', () => tell('stop'))
+    line('Stop and clear all', () => tell('stop'))
     title('Engine')
     choices('engine', 'en')
     choices(`${engine}_en`, 'en')

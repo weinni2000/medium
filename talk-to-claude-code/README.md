@@ -55,6 +55,19 @@ mkdir -p ~/.local/share/piper-voices
 Answers are spoken in English or German. For another language, add its voices to
 `DEFAULTS` and `SAMPLES`, and its code to `PROMPT`, in `speak_answer.py`.
 
+## Optional: the extension's own microphone in WSL
+
+The Claude Code extension has a microphone button (Ctrl+D) but hides it in WSL
+windows. [claude-mic-patch](claude-mic-patch) turns it on in your installed copy:
+
+```bash
+./claude-mic-patch          # then reload the VS Code window
+./claude-mic-patch --undo
+```
+
+Run it again after each extension update. The extension's code belongs to
+Anthropic and isn't included here. Windows dictation works without this patch.
+
 ## Privacy
 
 - **Rewriting:** each answer goes to Claude (Haiku) once more and uses some of your quota.

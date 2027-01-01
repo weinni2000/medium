@@ -5,6 +5,17 @@ voice tells you the result in a few sentences.
 
 ![The two buttons above Claude's input field](images/buttons.png)
 
+There are two versions. Use one of them, not both: each would send your message.
+
+| | AutoHotkey | JavaScript |
+|---|---|---|
+| Runs as | Separate script on Windows | Added to the installed extension |
+| Dictation | Windows (Win+H) or the extension's microphone | The extension's microphone |
+| After an extension update | Usually keeps working | Run `install.py` again, can break |
+
+AutoHotkey is the more robust choice. The steps below are for it; see
+[JavaScript version](#javascript-version) for the other one.
+
 ## What you need
 
 - Windows 11 and VS Code with the Claude Code extension, connected to WSL
@@ -46,7 +57,7 @@ mkdir -p ~/.local/share/piper-voices
 | Action | Result |
 |---|---|
 | Click the microphone, or press Win+H | Starts Windows dictation |
-| Say "thanks Claude" or "danke Claude" | Sends the message, then listens again |
+| Say "thanks Claude", "danke Claude", "Claude, danke" or "Claude go" | Sends the message, then listens again |
 | Left click on the speaker | Turns speech on (orange) or off (grey) |
 | Right click on the speaker | Menu: stop, engine, voice, speed, sample |
 
@@ -68,6 +79,20 @@ windows. [claude-mic-patch](claude-mic-patch) turns it on in your installed copy
 Run it again after each extension update. The extension's code belongs to
 Anthropic and isn't included here. Windows dictation works without this patch.
 
+## JavaScript version
+
+[javascript/](javascript) does the same inside Claude's own panel, without AutoHotkey:
+
+1. Do steps 1 and 2 of the installation above.
+2. In WSL, show the extension's microphone: `./claude-mic-patch`
+3. Run `javascript/install.py`. It puts [webview.js](javascript/webview.js) and
+   [host.js](javascript/host.js) in front of the extension's own files.
+4. Exit `ClaudeTalk.ahk` if it runs, then reload the VS Code window.
+5. Click the speaker above the input field to turn speech on.
+
+`javascript/install.py --undo` removes it again. Tested with extension version
+2.1.358 in VS Code 1.151 running in a browser, with a simulated microphone.
+
 ## Privacy
 
 - **Rewriting:** each answer goes to Claude (Haiku) once more and uses some of your quota.
@@ -80,7 +105,7 @@ a guarantee, so turn speech off for sensitive work.
 
 ## If something doesn't work
 
-- **No speech:** look at `%LOCALAPPDATA%\ClaudeTalk\log.txt`, then reload the VS Code window.
+- **No speech:** look at `%LOCALAPPDATA%\ClaudeTalk\log.txt` (JavaScript version: `~/.claude/claude-talk/log.txt`), then reload the VS Code window.
 - **No buttons:** the cursor must be in Claude's input field. The script looks for the
   name "Message input", which an extension update could change.
 - **Wrong WSL distribution for the samples:** add `-d NAME` to `SampleCommand` in `ClaudeTalk.ahk`.

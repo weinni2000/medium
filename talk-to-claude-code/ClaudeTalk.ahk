@@ -12,7 +12,7 @@ InstallKeybdHook
 ; ---------------------------------------------------------------- settings
 
 ; Dictation rarely gets "Claude" right, so similar words count too.
-SendPhrase := "i)\b(thanks|thank you|danke|tante)[\s,.]*(claude|claudia|claud|cloud|clod|klaud|klaus)\b|\b(claude|claud|cloud)[\s,.]*(thanks|thank you|danke)[\s.!]*$"
+SendPhrase := "i)\b(thanks|thank you|danke|tante)[\s,.]*(claude|claudia|claud|cloud|clod|klaud|klaus)\b|\b(claude|claud|cloud)[\s,.]*(thanks|thank you|danke|go)[\s.!]*$"
 QuietTime := 700        ; ms the text must be unchanged before it is sent
 RestartDictation := true    ; listen again after a dictated message was sent
 RestartDelay := 1000    ; ms until the old recording has ended

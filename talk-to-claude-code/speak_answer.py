@@ -2,8 +2,8 @@
 """Claude Code Stop hook: turns the last answer into a short spoken version.
 
 Claude Haiku rewrites the answer for listening, edge-tts (Microsoft, online) or
-Piper (on this PC) makes the audio, and ClaudeTalk.ahk on Windows plays it. Its speaker button
-creates/deletes the file "on"; without it this hook does nothing.
+Piper (on this PC) makes the audio, and ClaudeTalk.ahk or the JavaScript version plays it. The
+speaker button creates/deletes the file "on"; without it this hook does nothing.
 
 "speak_answer.py --sample de|en" plays a voice sample, even when switched off.
 """
@@ -39,9 +39,11 @@ PIPER_DIR = Path.home() / ".local/share/piper-voices"
 MODEL = "haiku"
 MAX_CHARS = 12000
 
-# Created by ClaudeTalk.ahk; set CLAUDE_TALK_DIR if it is not found
-DIR = Path(os.environ.get("CLAUDE_TALK_DIR") or next(
-    glob.iglob("/mnt/c/Users/*/AppData/Local/ClaudeTalk"), "/nonexistent"))
+# Where the speech goes: ~/.claude/claude-talk with the JavaScript version,
+# otherwise the Windows folder that ClaudeTalk.ahk creates
+JS_DIR = Path.home() / ".claude/claude-talk"
+DIR = Path(os.environ.get("CLAUDE_TALK_DIR") or (JS_DIR if JS_DIR.exists() else next(
+    glob.iglob("/mnt/c/Users/*/AppData/Local/ClaudeTalk"), "/nonexistent")))
 BIN = Path.home() / ".local/bin"
 ON, LATEST, LOG = DIR / "on", DIR / "latest", DIR / "log.txt"
 INI = DIR / "voice.ini"
